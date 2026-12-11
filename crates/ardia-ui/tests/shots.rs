@@ -5155,14 +5155,14 @@ export default function Faces(_props: any, _cx: any) {
             name: "Pinned folder".into(),
             pinned: true,
         });
-        shot.act(Action::ActivateTab { tab: first.clone() });
+        shot.act(Action::ActivateTab { tab: first });
         let from = page_point(&mut shot);
         let row = bounds_of(&mut shot, &format!("tab-row:{}", member.as_str())).center();
         link_drop_film(&mut shot, "link-drop-pinned-folder", from, &[row], row);
 
         let (mut shot, first) = link_drop_stage("light", TabLayout::Sidebar);
         shot.act(Action::PinTabs {
-            tabs: vec![first.clone()],
+            tabs: vec![first],
             pin: Some(ardia_state::model::TabPin::Row),
         });
         let second = shot
