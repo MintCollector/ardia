@@ -1373,6 +1373,72 @@ mod mac {
         drive(&mut shot, "top-app-split", steps, width, height);
     }
 
+    fn page_picture() -> gpui::RenderImage {
+        let page = image::RgbaImage::from_fn(480, 320, |x, y| {
+            let line = y > 150 && (y / 14) % 2 == 0 && x > 40 && x < 440 - (y * 37) % 120;
+            let shade = match (x, y) {
+                (_, 0..40) => [60, 42, 30],
+                (40..440, 60..130) => [150, 110, 70],
+                _ if line => [205, 205, 205],
+                _ => [255, 255, 255],
+            };
+            image::Rgba([shade[0], shade[1], shade[2], 255])
+        });
+        gpui::RenderImage::new([image::Frame::new(page)])
+    }
+
+    fn film_a_tab_dragged_into_a_new_window() {
+        for (look, kind, appearance, top) in [
+            ("light", WindowKind::Main, "light", false),
+            ("dark", WindowKind::Main, "dark", false),
+            ("private", WindowKind::Incognito, "dark", false),
+            ("top", WindowKind::Main, "light", true),
+            ("plain", WindowKind::Main, "light", false),
+        ] {
+            let mut tabs: Vec<TabId> = Vec::new();
+            let host = MockUiHost::fresh();
+            let window = host
+                .open_window(kind, Some("https://example.com/docs/start"))
+                .expect("a window");
+            tabs.extend(titled_tabs(&host, &window, 3));
+            host.dispatch(Action::UpdateSettings {
+                patch: SettingsPatch::new().set("appearance", appearance),
+                from_sync: false,
+            });
+            if top {
+                host.dispatch(Action::SetTabLayout {
+                    window: Some(window.clone()),
+                    layout: ardia_state::model::TabLayout::Top,
+                });
+            }
+            if look != "plain" {
+                host.set_tab_picture(&tabs[1], std::sync::Arc::new(page_picture()));
+            }
+            let mut shot = Shot::show(headless(), host, window);
+            let from = if top {
+                bounds_of(&mut shot, &format!("strip-tab:{}", tabs[1])).center()
+            } else {
+                row_centre(&mut shot, tabs[1].as_str())
+            };
+            let page = bounds_of(&mut shot, "page");
+            let lifted = nudge(from, 12.0, 8.0);
+            let mut steps = vec![Step::Down(from), Step::Move(lifted)];
+            steps.extend(path(lifted, page.center(), 10));
+            steps.push(Step::Wait(12));
+            steps.extend(path(page.center(), lifted, 10));
+            steps.push(Step::Wait(6));
+            let width = f32::from(page.origin.x + page.size.width) as u32;
+            let height = f32::from(page.origin.y + page.size.height) as u32;
+            drive(
+                &mut shot,
+                &format!("tab-drag-new-window-{look}"),
+                steps,
+                width,
+                height,
+            );
+        }
+    }
+
     fn film_a_top_app_held_on_a_sidebar_tab() {
         let mut tabs: Vec<TabId> = Vec::new();
         let mut shot = Shot::open(|host, window| {
@@ -5160,6 +5226,7 @@ export default function Faces(_props: any, _cx: any) {
             ),
             ("top-app-sign-in", film_a_top_app_sent_to_sign_in),
             ("top-app-split", film_a_top_app_dragged_into_split_view),
+            ("tab-drag-new-window", film_a_tab_dragged_into_a_new_window),
             (
                 "top-app-sidebar-split",
                 film_a_top_app_held_on_a_sidebar_tab,

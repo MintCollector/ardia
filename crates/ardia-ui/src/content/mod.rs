@@ -4,6 +4,7 @@ pub mod drag_card;
 pub mod find_bar;
 pub mod load_fill;
 pub mod nav_buttons;
+pub mod new_window_preview;
 pub mod pane_drag;
 pub mod pane_handle;
 pub mod peek_motion;

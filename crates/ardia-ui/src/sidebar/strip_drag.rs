@@ -954,6 +954,16 @@ pub fn cancel_cross(window: &WindowId) -> bool {
     })
 }
 
+pub fn outside(window: &WindowId, focus_order: &[WindowId]) -> Option<TabId> {
+    with(|c| {
+        let point = c.point.filter(|_| c.from.as_ref() == Some(window))?;
+        if c.windows.get(window)?.contains(point) || over(c, point, focus_order).is_some() {
+            return None;
+        }
+        c.tab.clone()
+    })
+}
+
 pub fn release(window: &WindowId, focus_order: &[WindowId]) -> Option<Release> {
     with(|c| {
         if c.from.as_ref() != Some(window) {

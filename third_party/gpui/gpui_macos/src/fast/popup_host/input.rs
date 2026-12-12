@@ -45,7 +45,7 @@ use objc2_foundation::{NSPoint, NSRect, NSSize, NSUInteger};
 use crate::{
     events::platform_input_from_native,
     fast::anchored_popup::{Observer, observe, press_reaches_gpui},
-    window::{MacWindowState, get_window_state},
+    window::{MacWindowState, window_state_of},
 };
 
 use super::{HOSTS, Panel, panel_of};
@@ -281,7 +281,10 @@ pub(super) fn update_pass_through() {
 
 /// Where the pointer is in window `parent`'s view, and whether on it.
 unsafe fn pointer(parent: *mut AnyObject) -> (Point<Pixels>, bool) {
-    let view = unsafe { get_window_state(&*parent).lock().native_view.as_ptr() };
+    let Some(state) = (unsafe { window_state_of(parent) }) else {
+        return (Point::default(), false);
+    };
+    let view = state.lock().native_view.as_ptr();
     unsafe { pointer_on(parent, view) }
 }
 
@@ -463,7 +466,9 @@ fn move_input(input: &mut PlatformInput, by: Point<Pixels>) {
 
 /// Hands `input` to window `parent`'s input callback.
 unsafe fn dispatch(parent: *mut AnyObject, input: PlatformInput) {
-    let state = unsafe { get_window_state(&*parent) };
+    let Some(state) = (unsafe { window_state_of(parent) }) else {
+        return;
+    };
     let callback = state.lock().event_callback.take();
     if let Some(mut callback) = callback {
         callback(input);

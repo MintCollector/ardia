@@ -210,6 +210,7 @@ impl Render for TabDragGhost {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
         let p = &self.drag.p;
         div()
+            .debug_selector(|| "tab-drag-ghost".into())
             .relative()
             .w(px(200.))
             .h(px(34.))

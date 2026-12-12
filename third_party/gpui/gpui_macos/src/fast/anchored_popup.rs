@@ -50,7 +50,9 @@ use objc2::{
 use objc2_app_kit::{NSWindowOrderingMode, NSWindowStyleMask};
 use objc2_foundation::{NSInteger, NSPoint, NSRect, NSSize, NSString, NSUInteger};
 
-use crate::window::{MacWindow, MacWindowState, PANEL_CLASS, get_window_state, is_gpui_window};
+use crate::window::{
+    MacWindow, MacWindowState, PANEL_CLASS, get_window_state, is_gpui_window, window_state_of,
+};
 use placement::{ScreenArea, place, popup_area};
 
 /// What [`prepare`] hands to [`attach`] while `MacWindow::open` runs.
@@ -528,7 +530,10 @@ pub(crate) unsafe fn parent_rect_in_screen(
     rect: Bounds<Pixels>,
 ) -> Bounds<Pixels> {
     unsafe {
-        let view = get_window_state(&*parent).lock().native_view.as_ptr();
+        let Some(state) = window_state_of(parent) else {
+            return rect;
+        };
+        let view = state.lock().native_view.as_ptr();
         let view_bounds: NSRect = msg_send![view, bounds];
         let in_window: NSRect =
             msg_send![view, convertRect: view_bounds, toView: ptr::null_mut::<AnyObject>()];
