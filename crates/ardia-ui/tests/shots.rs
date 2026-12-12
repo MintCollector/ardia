@@ -1373,6 +1373,43 @@ mod mac {
         drive(&mut shot, "top-app-split", steps, width, height);
     }
 
+    fn film_a_tab_dragged_into_a_new_window() {
+        for (look, kind, appearance) in [
+            ("light", WindowKind::Main, "light"),
+            ("dark", WindowKind::Main, "dark"),
+            ("private", WindowKind::Incognito, "dark"),
+        ] {
+            let mut tabs: Vec<TabId> = Vec::new();
+            let host = MockUiHost::fresh();
+            let window = host
+                .open_window(kind, Some("https://example.com/docs/start"))
+                .expect("a window");
+            tabs.extend(titled_tabs(&host, &window, 3));
+            host.dispatch(Action::UpdateSettings {
+                patch: SettingsPatch::new().set("appearance", appearance),
+                from_sync: false,
+            });
+            let mut shot = Shot::show(headless(), host, window);
+            let row = row_centre(&mut shot, tabs[1].as_str());
+            let page = bounds_of(&mut shot, "page");
+            let lifted = nudge(row, 12.0, 8.0);
+            let mut steps = vec![Step::Down(row), Step::Move(lifted)];
+            steps.extend(path(lifted, page.center(), 10));
+            steps.push(Step::Wait(12));
+            steps.extend(path(page.center(), lifted, 10));
+            steps.push(Step::Wait(6));
+            let width = f32::from(page.origin.x + page.size.width) as u32;
+            let height = f32::from(page.origin.y + page.size.height) as u32;
+            drive(
+                &mut shot,
+                &format!("tab-drag-new-window-{look}"),
+                steps,
+                width,
+                height,
+            );
+        }
+    }
+
     fn film_a_top_app_held_on_a_sidebar_tab() {
         let mut tabs: Vec<TabId> = Vec::new();
         let mut shot = Shot::open(|host, window| {
@@ -5160,6 +5197,7 @@ export default function Faces(_props: any, _cx: any) {
             ),
             ("top-app-sign-in", film_a_top_app_sent_to_sign_in),
             ("top-app-split", film_a_top_app_dragged_into_split_view),
+            ("tab-drag-new-window", film_a_tab_dragged_into_a_new_window),
             (
                 "top-app-sidebar-split",
                 film_a_top_app_held_on_a_sidebar_tab,

@@ -1973,6 +1973,13 @@ pub fn land_cross(
     cx.refresh_windows();
 }
 
+pub fn carried_out(window: &ardia_state::WindowId, tab: &TabId) -> Vec<TabId> {
+    with_drag(window.as_str(), |s| {
+        let moving: &[TabId] = if s.dragging.is_some() { &s.moving } else { &[] };
+        carried(moving, tab)
+    })
+}
+
 fn carried(moving: &[TabId], tab: &TabId) -> Vec<TabId> {
     if moving.len() > 1 && moving.contains(tab) {
         moving.to_vec()
@@ -4582,6 +4589,9 @@ impl Render for GhostView {
             .aim(dragging && matches!(page_hover, PageHover::Over), now);
         if moving || self.card.moving(now) {
             window.request_animation_frame();
+        }
+        if crate::content::new_window_preview::shown(&ghost.window) {
+            return div();
         }
         if dragging && page_hover.is_over() {
             let shown = self.card.progress(now).filter(|_| !page_hover.is_target());

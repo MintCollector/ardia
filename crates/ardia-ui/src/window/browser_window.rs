@@ -6661,6 +6661,9 @@ impl BrowserWindowView {
                 crate::scale::points(window.viewport_size().width),
                 window.is_window_active() || self.keeps_calendar_alert_with_pip(),
             ))
+            .children(state.window(self.window_id.as_str()).map(|source| {
+                crate::content::new_window_preview::NewWindowPreview::new(&chrome, source.clone())
+            }))
             .child(self.people.clone())
             .child(self.report_sheet.clone())
             .when_some(

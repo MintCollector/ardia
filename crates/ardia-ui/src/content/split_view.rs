@@ -971,7 +971,22 @@ impl PaneLanding {
             band: self.band,
             key: &self.window_key,
         }
-        .apply(&self.held, drag, position, window, cx)
+        .apply(&self.held, drag.clone(), position, window, cx)
+            | self.note_new_window(&drag, cx)
+    }
+
+    fn note_new_window(&self, drag: &TabId, cx: &mut App) -> bool {
+        let opens = {
+            let held = self.held.read(cx);
+            held.target.is_none() && self.opens_window(held.on_page)
+        } && !self
+            .bar(cx)
+            .is_some_and(|bar| crate::bookmarks_bar::holds_tab_drop(&bar, cx));
+        crate::content::new_window_preview::note_page(&self.window_key, opens.then_some(drag))
+    }
+
+    fn opens_window(&self, on_page: bool) -> bool {
+        on_page && self.ctx.recent.len() > 1 && self.panes.len() <= 1
     }
 
     fn live_tab(&self, cx: &App) -> Option<TabId> {
@@ -1090,7 +1105,7 @@ impl PaneLanding {
         crate::primitives::haptics::tick_for_swaps(&actions);
         if !actions.is_empty() {
             self.emit.send(Msg::Stores(actions), window, cx);
-        } else if on_page && self.ctx.recent.len() > 1 && self.panes.len() <= 1 {
+        } else if self.opens_window(on_page) {
             self.emit.send(
                 Msg::TearOff {
                     tabs: vec![tab.clone()],
@@ -1109,6 +1124,7 @@ impl RenderOnce for PaneDropTargets {
         let now = motion_clock::now();
         if !cx.has_active_drag() {
             clear_strip_drag(&self.window_key);
+            crate::content::new_window_preview::note_page(&self.window_key, None);
         }
         if !cx.has_active_drag()
             && (held.read(cx).dragged.is_some() || held.read(cx).target.is_some())

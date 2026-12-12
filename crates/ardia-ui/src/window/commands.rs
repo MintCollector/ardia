@@ -547,10 +547,7 @@ impl BrowserWindowView {
         let Some(source) = self.state.window(self.window_id.as_str()) else {
             return;
         };
-        if !matches!(source.kind, WindowKind::Main | WindowKind::Incognito)
-            || tabs.is_empty()
-            || source.tab_ids.iter().all(|t| tabs.contains(t))
-        {
+        if !crate::content::new_window_preview::can_open(source, &tabs) {
             return;
         }
         let frame = source
