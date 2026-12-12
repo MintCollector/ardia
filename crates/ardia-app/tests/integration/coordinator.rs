@@ -4085,3 +4085,49 @@ fn a_page_on_another_site_drops_the_old_icon_theme() {
         Some(IconTheme::Blur { .. })
     ));
 }
+
+fn torn_off_page_stays_live(kind: WindowKind) {
+    let h = Harness::new();
+    let source = h.open_window(kind, Some("https://kept.example/"));
+    let tab = h.open(&source, "https://torn.example/");
+    let page = h.live(&tab);
+    let session = h.engine.tab_info(page).unwrap().profile;
+    let made = h
+        .app
+        .dispatch_action(Action::TearOffTabs {
+            tabs: vec![tab.clone()],
+            frame: None,
+        })
+        .unwrap_or_else(|problem| panic!("{kind:?}: {problem}"))
+        .window
+        .unwrap();
+    h.pump();
+    let home = h.app.engine_window(&made).unwrap();
+    assert_eq!(
+        h.live(&tab),
+        page,
+        "{kind:?}: the page moves without reloading"
+    );
+    assert!(h.engine.window_tabs(home).contains(&page));
+    assert_eq!(h.engine.tab_info(page).unwrap().profile, session);
+    h.app
+        .dispatch_action(Action::CloseWindow { window: source })
+        .unwrap();
+    h.pump();
+    assert_eq!(
+        h.live(&tab),
+        page,
+        "{kind:?}: the page outlives the window it left"
+    );
+    assert_eq!(h.engine.tab_info(page).unwrap().profile, session);
+}
+
+#[test]
+fn a_regular_tab_torn_off_keeps_its_live_page() {
+    torn_off_page_stays_live(WindowKind::Main);
+}
+
+#[test]
+fn a_private_tab_torn_off_keeps_its_live_page_and_session() {
+    torn_off_page_stays_live(WindowKind::Incognito);
+}
