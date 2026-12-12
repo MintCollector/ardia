@@ -1067,11 +1067,15 @@ impl Tx<'_> {
                 .ok_or(ActionError::Invalid("no tabs to tear off"))?,
         )?;
         let source = self.require_window(&first.window_id)?;
-        if source.kind != WindowKind::Main || first.profile_id.is_incognito() {
-            return Err(ActionError::Invalid(
-                "only a regular window's tabs tear off into a new window",
-            ));
-        }
+        let profile = match source.kind {
+            WindowKind::Main if !first.profile_id.is_incognito() => first.profile_id.clone(),
+            WindowKind::Incognito => source.profile_id.incognito_original(),
+            _ => {
+                return Err(ActionError::Invalid(
+                    "only a regular or private window's tabs tear off into a new window",
+                ));
+            }
+        };
         for id in tabs {
             if self.require_listed_tab(id)?.window_id != source.id {
                 return Err(ActionError::Invalid(
@@ -1079,12 +1083,7 @@ impl Tx<'_> {
                 ));
             }
         }
-        let id = self.open_window(
-            WindowKind::Main,
-            Some(first.profile_id.clone()),
-            None,
-            frame,
-        )?;
+        let id = self.open_window(source.kind, Some(profile), None, frame)?;
         if let Some(on) = source.auto_hide_tabs {
             if let Some(w) = self.window_mut(&id) {
                 w.auto_hide_tabs = Some(on);

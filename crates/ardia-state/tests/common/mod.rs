@@ -178,6 +178,10 @@ pub fn check_invariants(state: &BrowserState) {
             assert!(w.profile_id.is_incognito());
             for t in &w.tab_ids {
                 assert!(state.tabs[t].pin.is_none(), "incognito tab {t} is pinned");
+                assert_eq!(
+                    state.tabs[t].profile_id, w.profile_id,
+                    "incognito tab {t} isn't its window's"
+                );
             }
         }
         if w.kind == WindowKind::Main {

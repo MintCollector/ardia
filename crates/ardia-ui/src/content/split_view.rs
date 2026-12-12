@@ -865,7 +865,6 @@ struct PaneDropTargets {
     ctx: Arc<DropContext>,
     emit: crate::msg::Emit,
     window_key: String,
-    tears_off: bool,
     area: Rect,
     exposed: [f32; 2],
     page: Rect,
@@ -947,7 +946,6 @@ struct PaneLanding {
     ctx: Arc<DropContext>,
     panes: Vec<(TabId, Rect)>,
     emit: crate::msg::Emit,
-    tears_off: bool,
     bar_host: Arc<dyn crate::UiHost>,
     bar_palette: crate::look::Palette,
     window_key: String,
@@ -1092,7 +1090,7 @@ impl PaneLanding {
         crate::primitives::haptics::tick_for_swaps(&actions);
         if !actions.is_empty() {
             self.emit.send(Msg::Stores(actions), window, cx);
-        } else if on_page && self.tears_off && self.ctx.recent.len() > 1 && self.panes.len() <= 1 {
+        } else if on_page && self.ctx.recent.len() > 1 && self.panes.len() <= 1 {
             self.emit.send(
                 Msg::TearOff {
                     tabs: vec![tab.clone()],
@@ -1122,7 +1120,6 @@ impl RenderOnce for PaneDropTargets {
             ctx: Arc::clone(&self.ctx),
             panes: self.panes.clone(),
             emit: self.emit.clone(),
-            tears_off: self.tears_off,
             bar_host: Arc::clone(&self.bar.0),
             bar_palette: self.bar.1,
             window_key: self.window_key.clone(),
@@ -1323,7 +1320,6 @@ fn card_drop_targets(c: &Chrome, panes: Vec<(TabId, Rect)>) -> AnyElement {
         ctx: Arc::new(ctx),
         emit: c.emit.clone(),
         window_key: c.window.id.as_str().to_owned(),
-        tears_off: c.window.kind != ardia_state::windows::WindowKind::Incognito,
         area: Rect::new(page.x, page.y - toolbar, page.w, page.h + toolbar),
         exposed,
         page,

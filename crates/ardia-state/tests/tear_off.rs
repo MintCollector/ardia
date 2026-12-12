@@ -1,6 +1,6 @@
 mod common;
 
-use ardia_state::actions::{Action, NewTab};
+use ardia_state::actions::Action;
 use ardia_state::model::{Frame, TabPin};
 use ardia_state::windows::WindowKind;
 use ardia_state::{TabId, WindowId};
@@ -120,39 +120,6 @@ fn a_torn_off_window_shows_its_profiles_pins_as_every_new_window_does() {
 }
 
 #[test]
-fn tabs_of_an_incognito_window_never_tear_off() {
-    let mut w = World::new();
-    let private = w
-        .act(Action::OpenWindow {
-            kind: WindowKind::Incognito,
-            profile: None,
-            url: Some("https://a.com/".into()),
-            frame: None,
-        })
-        .window
-        .unwrap();
-    let extra = w
-        .act(Action::NewTab {
-            window: private,
-            tab: NewTab {
-                url: Some("https://b.com/".into()),
-                ..NewTab::default()
-            },
-        })
-        .tab
-        .unwrap();
-    let windows = w.state.windows.len();
-    assert!(
-        w.try_act(Action::TearOffTabs {
-            tabs: vec![extra],
-            frame: None,
-        })
-        .is_err()
-    );
-    assert_eq!(w.state.windows.len(), windows, "nothing opened");
-}
-
-#[test]
 fn tabs_from_two_windows_never_tear_off_together() {
     let mut w = World::new();
     let (_, a) = window_with(&mut w, &["https://a.com/", "https://a2.com/"]);
@@ -227,5 +194,167 @@ fn a_torn_off_pinned_tile_stays_pinned_in_the_new_window() {
         "https://pin.com/"
     );
     assert!(w.state.tabs[&shown].pin.is_some(), "the tile keeps its pin");
+    check_invariants(&w.state);
+}
+
+fn private_window_with(w: &mut World, urls: &[&str]) -> (WindowId, Vec<TabId>) {
+    let win = w
+        .act(Action::OpenWindow {
+            kind: WindowKind::Incognito,
+            profile: None,
+            url: Some(urls[0].into()),
+            frame: None,
+        })
+        .window
+        .expect("a private window");
+    let mut tabs = vec![w.active(&win)];
+    tabs.extend(urls[1..].iter().map(|u| w.open_tab(&win, u)));
+    (win, tabs)
+}
+
+#[test]
+fn private_tabs_tear_off_into_a_new_private_window_of_the_same_profile() {
+    let mut w = World::new();
+    let (source, tabs) = private_window_with(
+        &mut w,
+        &["https://a.com/", "https://b.com/", "https://c.com/"],
+    );
+    let frame = Frame::new(915.0, -45.0, 1000.0, 800.0);
+    let made = w
+        .act(Action::TearOffTabs {
+            tabs: vec![tabs[1].clone(), tabs[2].clone()],
+            frame: Some(frame),
+        })
+        .window
+        .expect("a new window");
+    assert_ne!(made, source);
+    let window = w.state.windows[&made].clone();
+    assert_eq!(window.kind, WindowKind::Incognito);
+    assert_eq!(window.frame, Some(frame));
+    assert_eq!(
+        window.profile_id.incognito_original(),
+        w.state.windows[&source].profile_id.incognito_original()
+    );
+    assert_eq!(w.urls(&made), ["https://b.com/", "https://c.com/"]);
+    assert_eq!(w.urls(&source), ["https://a.com/"]);
+    assert_eq!(w.active(&made), tabs[1], "the first torn-off tab is shown");
+    for tab in &tabs[1..] {
+        assert_eq!(
+            w.state.tabs[tab].profile_id, window.profile_id,
+            "a torn-off tab belongs to its new window"
+        );
+    }
+    check_invariants(&w.state);
+}
+
+#[test]
+fn a_private_tab_moves_to_another_private_window_of_the_same_profile() {
+    let mut w = World::new();
+    let (from, tabs) = private_window_with(&mut w, &["https://a.com/", "https://b.com/"]);
+    let (to, _) = private_window_with(&mut w, &["https://c.com/"]);
+    w.act(Action::MoveTab {
+        tab: tabs[1].clone(),
+        window: to.clone(),
+        index: usize::MAX,
+    });
+    assert_eq!(w.urls(&from), ["https://a.com/"]);
+    assert_eq!(w.urls(&to), ["https://c.com/", "https://b.com/"]);
+    assert_eq!(w.active(&to), tabs[1], "the moved tab is shown");
+    assert_eq!(
+        w.state.tabs[&tabs[1]].profile_id,
+        w.state.windows[&to].profile_id
+    );
+    check_invariants(&w.state);
+}
+
+#[test]
+fn a_torn_off_private_tab_outlives_its_old_window_and_never_reaches_disk() {
+    let mut w = World::new();
+    let (source, tabs) = private_window_with(&mut w, &["https://a.com/", "https://secret.com/"]);
+    let made = w
+        .act(Action::TearOffTabs {
+            tabs: vec![tabs[1].clone()],
+            frame: None,
+        })
+        .window
+        .expect("a new window");
+    w.act(Action::CloseWindow { window: source });
+    assert_eq!(w.urls(&made), ["https://secret.com/"]);
+    let saved = w.state.to_session_value().to_string();
+    assert!(
+        !saved.contains("secret.com"),
+        "a private page is never saved"
+    );
+    check_invariants(&w.state);
+}
+
+#[test]
+fn tabs_never_cross_between_private_and_regular_windows_or_private_profiles() {
+    let mut w = World::new();
+    let (regular, open) = window_with(&mut w, &["https://open.com/", "https://open2.com/"]);
+    let (private, secret) = private_window_with(&mut w, &["https://a.com/", "https://b.com/"]);
+    let work = w
+        .act(Action::CreateProfile {
+            name: "Work".into(),
+            color: None,
+            icon: None,
+        })
+        .profile
+        .expect("a profile");
+    let other = w
+        .act(Action::OpenWindow {
+            kind: WindowKind::Incognito,
+            profile: Some(work.clone()),
+            url: Some("https://work.com/".into()),
+            frame: None,
+        })
+        .window
+        .expect("a private window");
+    assert_eq!(
+        w.state.windows[&other].profile_id.incognito_original(),
+        work
+    );
+    for (tab, window) in [
+        (&secret[1], &regular),
+        (&open[1], &private),
+        (&secret[1], &other),
+    ] {
+        let home = w.state.tabs[tab].window_id.clone();
+        assert!(
+            w.try_act(Action::MoveTab {
+                tab: tab.clone(),
+                window: window.clone(),
+                index: usize::MAX,
+            })
+            .is_err()
+        );
+        assert_eq!(w.state.tabs[tab].window_id, home, "the tab stayed put");
+    }
+    check_invariants(&w.state);
+}
+
+#[test]
+fn a_private_tab_tears_off_alone_while_regular_tabs_are_shared() {
+    let mut w = World::new();
+    let (regular, _) = window_with(&mut w, &["https://open.com/"]);
+    let (_, tabs) = private_window_with(&mut w, &["https://a.com/", "https://b.com/"]);
+    w.act(Action::UpdateSettings {
+        patch: ardia_state::settings::SettingsPatch::new().set("shareTabsAcrossWindows", true),
+        from_sync: false,
+    });
+    let shared = w.urls(&regular);
+    let made = w
+        .act(Action::TearOffTabs {
+            tabs: vec![tabs[1].clone()],
+            frame: None,
+        })
+        .window
+        .expect("a new window");
+    assert_eq!(w.urls(&made), ["https://b.com/"]);
+    assert_eq!(
+        w.urls(&regular),
+        shared,
+        "no private page joins the shared tabs"
+    );
     check_invariants(&w.state);
 }

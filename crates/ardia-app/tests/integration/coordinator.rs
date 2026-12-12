@@ -4085,3 +4085,128 @@ fn a_page_on_another_site_drops_the_old_icon_theme() {
         Some(IconTheme::Blur { .. })
     ));
 }
+
+fn torn_off_page_stays_live(kind: WindowKind) {
+    let h = Harness::new();
+    let source = h.open_window(kind, Some("https://kept.example/"));
+    let tab = h.open(&source, "https://torn.example/");
+    let page = h.live(&tab);
+    let session = h.engine.tab_info(page).unwrap().profile;
+    let made = h
+        .app
+        .dispatch_action(Action::TearOffTabs {
+            tabs: vec![tab.clone()],
+            frame: None,
+        })
+        .unwrap_or_else(|problem| panic!("{kind:?}: {problem}"))
+        .window
+        .unwrap();
+    h.pump();
+    let home = h.app.engine_window(&made).unwrap();
+    assert_eq!(
+        h.live(&tab),
+        page,
+        "{kind:?}: the page moves without reloading"
+    );
+    assert!(h.engine.window_tabs(home).contains(&page));
+    assert_eq!(h.engine.tab_info(page).unwrap().profile, session);
+    h.app
+        .dispatch_action(Action::CloseWindow { window: source })
+        .unwrap();
+    h.pump();
+    assert_eq!(
+        h.live(&tab),
+        page,
+        "{kind:?}: the page outlives the window it left"
+    );
+    assert_eq!(h.engine.tab_info(page).unwrap().profile, session);
+}
+
+#[test]
+fn a_regular_tab_torn_off_keeps_its_live_page() {
+    torn_off_page_stays_live(WindowKind::Main);
+}
+
+#[test]
+fn a_private_tab_torn_off_keeps_its_live_page_and_session() {
+    torn_off_page_stays_live(WindowKind::Incognito);
+}
+
+#[test]
+fn a_private_page_survives_its_old_window_closing_as_it_leaves() {
+    let h = Harness::new();
+    let source = h.open_window(WindowKind::Incognito, Some("https://kept.example/"));
+    let tab = h.open(&source, "https://torn.example/");
+    let page = h.live(&tab);
+    let session = h.engine.tab_info(page).unwrap().profile;
+    h.app
+        .dispatch_action(Action::TearOffTabs {
+            tabs: vec![tab.clone()],
+            frame: None,
+        })
+        .unwrap();
+    h.app
+        .dispatch_action(Action::CloseWindow { window: source })
+        .unwrap();
+    h.pump();
+    assert_eq!(h.live(&tab), page);
+    assert_eq!(h.engine.tab_info(page).unwrap().profile, session);
+}
+
+#[test]
+fn a_private_windows_only_tab_moves_to_another_private_window_live() {
+    let h = Harness::new();
+    let source = h.open_window(WindowKind::Incognito, Some("https://moved.example/"));
+    let target = h.open_window(WindowKind::Incognito, Some("https://there.example/"));
+    let tab = h.active(&source);
+    let page = h.live(&tab);
+    let session = h.engine.tab_info(page).unwrap().profile;
+    h.app
+        .dispatch_action(Action::MoveTab {
+            tab: tab.clone(),
+            window: target.clone(),
+            index: usize::MAX,
+        })
+        .unwrap();
+    h.pump();
+    assert!(h.state().window(source.as_str()).is_none());
+    assert_eq!(h.state().tab(tab.as_str()).unwrap().window_id, target);
+    assert_eq!(h.live(&tab), page);
+    assert_eq!(h.engine.tab_info(page).unwrap().profile, session);
+}
+
+#[test]
+fn a_private_tab_of_a_profile_sharing_anothers_data_tears_off_live() {
+    let h = Harness::new();
+    let sharing = h.create_profile("Sharing");
+    h.app
+        .dispatch_action(Action::ShareProfileData {
+            profile: sharing.clone(),
+            with: ProfileId::default_profile(),
+        })
+        .unwrap();
+    h.pump();
+    h.open_window(WindowKind::Incognito, Some("https://first.example/"));
+    let source = h
+        .app
+        .dispatch_action(Action::OpenWindow {
+            kind: WindowKind::Incognito,
+            profile: Some(sharing),
+            url: Some("https://kept.example/".into()),
+            frame: None,
+        })
+        .unwrap()
+        .window
+        .unwrap();
+    h.pump();
+    let tab = h.open(&source, "https://torn.example/");
+    let page = h.live(&tab);
+    h.app
+        .dispatch_action(Action::TearOffTabs {
+            tabs: vec![tab.clone()],
+            frame: None,
+        })
+        .unwrap();
+    h.pump();
+    assert_eq!(h.live(&tab), page);
+}

@@ -94,6 +94,7 @@ mod pinned_folder_open;
 mod plugin_commands;
 mod popover_leaving_key;
 mod popover_motion;
+mod private_tab_tear_off;
 mod profile_swipe;
 mod profile_switch_reports;
 mod profile_wheel;

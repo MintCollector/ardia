@@ -3171,6 +3171,13 @@ fn changed_profile(
         state.tab(tab.as_str()).is_some_and(|listed| {
             if let Some(target) = profiles.engine_of(&listed.profile_id) {
                 target != bound
+            } else if listed.profile_id.is_incognito() {
+                let wanted =
+                    canonical_profile_folder(state, &listed.profile_id.incognito_original());
+                !profiles.owner(bound).is_some_and(|owner| {
+                    owner.is_private()
+                        && canonical_profile_folder(state, owner.original()) == wanted
+                })
             } else {
                 let wanted = canonical_profile_folder(state, &listed.profile_id);
                 !profile_keys.iter().any(|(other, key)| {
