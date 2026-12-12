@@ -340,11 +340,13 @@ impl Tx<'_> {
         if !target.kind.has_tabs() {
             return Err(ActionError::Invalid("this window doesn't hold tabs"));
         }
-        if target.kind == WindowKind::Incognito && !tab.profile_id.is_incognito()
-            || (tab.profile_id.is_incognito() && target.id != tab.window_id)
-        {
+        let into_private = target.kind == WindowKind::Incognito;
+        let same_session = into_private == tab.profile_id.is_incognito()
+            && (!into_private
+                || target.profile_id.incognito_original() == tab.profile_id.incognito_original());
+        if target.id != tab.window_id && !same_session {
             return Err(ActionError::Invalid(
-                "tabs can't move in or out of incognito windows",
+                "tabs can't move in or out of a private session",
             ));
         }
         let from = tab.window_id.clone();
@@ -385,6 +387,9 @@ impl Tx<'_> {
             if let Some(t) = self.tab_mut(id) {
                 t.window_id = window.clone();
                 t.opener_id = None;
+                if into_private {
+                    t.profile_id = target.profile_id.clone();
+                }
             }
         }
         if let Some(w) = self.window_mut(window) {

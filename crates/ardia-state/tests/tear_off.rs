@@ -1,6 +1,6 @@
 mod common;
 
-use ardia_state::actions::{Action, NewTab};
+use ardia_state::actions::Action;
 use ardia_state::model::{Frame, TabPin};
 use ardia_state::windows::WindowKind;
 use ardia_state::{TabId, WindowId};
@@ -117,39 +117,6 @@ fn a_torn_off_window_shows_its_profiles_pins_as_every_new_window_does() {
     assert_eq!(pinned.len(), 1, "the profile's pin, as in any new window");
     assert!(w.state.persisted.parked_pins.is_empty());
     check_invariants(&w.state);
-}
-
-#[test]
-fn tabs_of_an_incognito_window_never_tear_off() {
-    let mut w = World::new();
-    let private = w
-        .act(Action::OpenWindow {
-            kind: WindowKind::Incognito,
-            profile: None,
-            url: Some("https://a.com/".into()),
-            frame: None,
-        })
-        .window
-        .unwrap();
-    let extra = w
-        .act(Action::NewTab {
-            window: private,
-            tab: NewTab {
-                url: Some("https://b.com/".into()),
-                ..NewTab::default()
-            },
-        })
-        .tab
-        .unwrap();
-    let windows = w.state.windows.len();
-    assert!(
-        w.try_act(Action::TearOffTabs {
-            tabs: vec![extra],
-            frame: None,
-        })
-        .is_err()
-    );
-    assert_eq!(w.state.windows.len(), windows, "nothing opened");
 }
 
 #[test]
@@ -363,5 +330,31 @@ fn tabs_never_cross_between_private_and_regular_windows_or_private_profiles() {
         );
         assert_eq!(w.state.tabs[tab].window_id, home, "the tab stayed put");
     }
+    check_invariants(&w.state);
+}
+
+#[test]
+fn a_private_tab_tears_off_alone_while_regular_tabs_are_shared() {
+    let mut w = World::new();
+    let (regular, _) = window_with(&mut w, &["https://open.com/"]);
+    let (_, tabs) = private_window_with(&mut w, &["https://a.com/", "https://b.com/"]);
+    w.act(Action::UpdateSettings {
+        patch: ardia_state::settings::SettingsPatch::new().set("shareTabsAcrossWindows", true),
+        from_sync: false,
+    });
+    let shared = w.urls(&regular);
+    let made = w
+        .act(Action::TearOffTabs {
+            tabs: vec![tabs[1].clone()],
+            frame: None,
+        })
+        .window
+        .expect("a new window");
+    assert_eq!(w.urls(&made), ["https://b.com/"]);
+    assert_eq!(
+        w.urls(&regular),
+        shared,
+        "no private page joins the shared tabs"
+    );
     check_invariants(&w.state);
 }

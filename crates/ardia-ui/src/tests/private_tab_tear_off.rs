@@ -38,7 +38,11 @@ fn drag_and_release(
     };
     cx.update_window(browser.handle.into(), |_, window, cx| {
         window.dispatch_event(press.to_platform_input(), cx);
-        for position in [from + point(px(12.), px(2.)), to - point(px(1.), px(1.)), to] {
+        for position in [
+            from + point(px(12.), px(2.)),
+            to - point(px(1.), px(1.)),
+            to,
+        ] {
             window.dispatch_event(moved(position).to_platform_input(), cx);
             window.draw(cx).clear(cx);
         }
@@ -146,8 +150,6 @@ fn a_regular_strip_chip_dropped_outside_the_window_opens_a_window(cx: &mut TestA
 }
 
 #[gpui::test]
-fn a_private_strip_chip_dropped_outside_the_window_opens_a_private_window(
-    cx: &mut TestAppContext,
-) {
+fn a_private_strip_chip_dropped_outside_the_window_opens_a_private_window(cx: &mut TestAppContext) {
     drop_strip_chip_outside_the_window(cx, WindowKind::Incognito);
 }
