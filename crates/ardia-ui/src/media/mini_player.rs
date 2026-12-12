@@ -845,7 +845,6 @@ fn album_art(
                         .left_0()
                         .top_0()
                         .size(px(ART))
-                        .rounded(px(radius::tile()))
                         .bg(rgba(ART_HOVER_SCRIM))
                         .flex()
                         .items_center()
