@@ -42,7 +42,7 @@ use parking_lot::Mutex;
 use crate::{
     fast::anchored_popup::{Observer, observe, parent_rect_in_screen, screen_areas, to_cocoa},
     renderer,
-    window::{MacWindow, MacWindowState, get_window_state},
+    window::{MacWindow, MacWindowState, window_state_of},
 };
 
 pub(crate) use input::swallows;
@@ -555,7 +555,10 @@ extern "C" fn accessibility_hit_test(this: &AnyObject, _: Sel, point: NSPoint) -
         return ptr::null_mut();
     };
     unsafe {
-        let view = get_window_state(&*parent).lock().native_view.as_ptr();
+        let Some(state) = window_state_of(parent) else {
+            return ptr::null_mut();
+        };
+        let view = state.lock().native_view.as_ptr();
         msg_send![view, accessibilityHitTest: point]
     }
 }

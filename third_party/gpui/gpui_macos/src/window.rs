@@ -3786,7 +3786,7 @@ pub(crate) unsafe fn is_gpui_window(window: *mut AnyObject) -> bool {
     }
 }
 
-unsafe fn window_state_of(window: *mut AnyObject) -> Option<Rc<Mutex<MacWindowState>>> {
+pub(crate) unsafe fn window_state_of(window: *mut AnyObject) -> Option<Rc<Mutex<MacWindowState>>> {
     if window.is_null() {
         return None;
     }

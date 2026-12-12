@@ -124,6 +124,7 @@ mod macos {
         a_hosted_window_dropped_during_a_sheet_gives_the_host_its_buttons_back_after_it();
         attached_application_runs_embedded();
         windows_keep_key_appearance_while_the_app_is_inactive();
+        hosted_window_gives_popups_the_room_of_its_screen();
         hosted_window_composites_glass_in_paint_order();
         hosted_window_stacks_a_fading_material_between_the_page_and_glass();
         hosted_window_routes_input_through_its_host();
@@ -621,6 +622,26 @@ mod macos {
             let button: *mut AnyObject = msg_send![window, standardWindowButton: 0usize];
             msg_send![button, frame]
         }
+    }
+
+    fn hosted_window_gives_popups_the_room_of_its_screen() {
+        let platform: Rc<dyn Platform> = Rc::new(MacPlatform::new(true));
+        let host_window = host_window(class!(NSWindow));
+        let (window, _gpui_view) = open_hosted(&platform, 40, &host_window, None);
+        let screen: *mut AnyObject = unsafe { msg_send![&*host_window, screen] };
+        if screen.is_null() {
+            return;
+        }
+        let visible: Rect = unsafe { msg_send![screen, visibleFrame] };
+        let room = window
+            .popup_host()
+            .and_then(|host| host.popup_room(point(px(400.), px(300.))))
+            .expect("the visible area of the window's screen");
+        assert_eq!(
+            room.size,
+            size(px(visible.width as f32), px(visible.height as f32))
+        );
+        drop(window);
     }
 
     fn hosted_window_composites_glass_in_paint_order() {
