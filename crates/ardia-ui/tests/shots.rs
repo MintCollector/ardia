@@ -1373,11 +1373,27 @@ mod mac {
         drive(&mut shot, "top-app-split", steps, width, height);
     }
 
+    fn page_picture() -> gpui::RenderImage {
+        let page = image::RgbaImage::from_fn(480, 320, |x, y| {
+            let line = y > 150 && (y / 14) % 2 == 0 && x > 40 && x < 440 - (y * 37) % 120;
+            let shade = match (x, y) {
+                (_, 0..40) => [60, 42, 30],
+                (40..440, 60..130) => [150, 110, 70],
+                _ if line => [205, 205, 205],
+                _ => [255, 255, 255],
+            };
+            image::Rgba([shade[0], shade[1], shade[2], 255])
+        });
+        gpui::RenderImage::new([image::Frame::new(page)])
+    }
+
     fn film_a_tab_dragged_into_a_new_window() {
-        for (look, kind, appearance) in [
-            ("light", WindowKind::Main, "light"),
-            ("dark", WindowKind::Main, "dark"),
-            ("private", WindowKind::Incognito, "dark"),
+        for (look, kind, appearance, top) in [
+            ("light", WindowKind::Main, "light", false),
+            ("dark", WindowKind::Main, "dark", false),
+            ("private", WindowKind::Incognito, "dark", false),
+            ("top", WindowKind::Main, "light", true),
+            ("plain", WindowKind::Main, "light", false),
         ] {
             let mut tabs: Vec<TabId> = Vec::new();
             let host = MockUiHost::fresh();
@@ -1389,11 +1405,24 @@ mod mac {
                 patch: SettingsPatch::new().set("appearance", appearance),
                 from_sync: false,
             });
+            if top {
+                host.dispatch(Action::SetTabLayout {
+                    window: Some(window.clone()),
+                    layout: ardia_state::model::TabLayout::Top,
+                });
+            }
+            if look != "plain" {
+                host.set_tab_picture(&tabs[1], std::sync::Arc::new(page_picture()));
+            }
             let mut shot = Shot::show(headless(), host, window);
-            let row = row_centre(&mut shot, tabs[1].as_str());
+            let from = if top {
+                bounds_of(&mut shot, &format!("strip-tab:{}", tabs[1])).center()
+            } else {
+                row_centre(&mut shot, tabs[1].as_str())
+            };
             let page = bounds_of(&mut shot, "page");
-            let lifted = nudge(row, 12.0, 8.0);
-            let mut steps = vec![Step::Down(row), Step::Move(lifted)];
+            let lifted = nudge(from, 12.0, 8.0);
+            let mut steps = vec![Step::Down(from), Step::Move(lifted)];
             steps.extend(path(lifted, page.center(), 10));
             steps.push(Step::Wait(12));
             steps.extend(path(page.center(), lifted, 10));

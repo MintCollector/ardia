@@ -8,8 +8,10 @@ use gpui::{
 };
 
 use super::support::{Browser, tab_row};
+use crate::content::new_window_preview::{HEIGHT, WIDTH};
 
 const PREVIEW: &str = "new-window-preview";
+const PICTURE: &str = "new-window-preview-page";
 const GLASSES: &str = "new-window-preview-incognito";
 const COUNT: &str = "new-window-preview-count";
 const ROW_LABEL: &str = "drag-ghost-row-face";
@@ -383,4 +385,44 @@ fn select_with_command(browser: &Browser, cx: &mut TestAppContext, at: Point<Pix
     })
     .expect("open");
     cx.run_until_parked();
+}
+
+#[gpui::test]
+fn it_is_centred_on_the_pointer_at_full_size_from_the_first_frame(cx: &mut TestAppContext) {
+    let (browser, tab) = window_with_two_tabs(cx, WindowKind::Main);
+    let page = page(&browser, cx);
+    let edge = point(page.right() + px(20.), page.center().y);
+    cx.update_window(browser.handle.into(), |_, window, _| {
+        window.simulate_popup_room(Some(Bounds::new(
+            point(px(0.), px(0.)),
+            size(edge.x + px(10.), page.bottom()),
+        )));
+    })
+    .expect("open");
+    let row = tab_row(&browser, cx, &tab).center();
+    drag_to(&browser, cx, row, &[]);
+    for at in [page.center(), edge] {
+        move_to(&browser, cx, at);
+        let shown = browser.bounds(cx, PREVIEW).expect("the little window");
+        assert_eq!(shown.size, size(px(WIDTH), px(HEIGHT)));
+        assert_eq!(shown.center(), at);
+    }
+}
+
+#[gpui::test]
+fn it_shows_the_picture_of_the_dragged_page(cx: &mut TestAppContext) {
+    let (browser, tab) = window_with_two_tabs(cx, WindowKind::Main);
+    let row = tab_row(&browser, cx, &tab).center();
+    let middle = page(&browser, cx).center();
+    drag_to(&browser, cx, row, &[middle]);
+    assert!(browser.host.remembered_pictures().contains(&tab));
+    assert!(browser.bounds(cx, PICTURE).is_none());
+    let pixel = image::RgbaImage::from_pixel(4, 3, image::Rgba([90, 120, 200, 255]));
+    let picture = gpui::RenderImage::new([image::Frame::new(pixel)]);
+    browser
+        .host
+        .set_tab_picture(&tab, std::sync::Arc::new(picture));
+    cx.run_until_parked();
+    browser.redraw(cx);
+    assert!(browser.bounds(cx, PICTURE).is_some());
 }
